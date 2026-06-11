@@ -1020,8 +1020,10 @@ function Scene({
               <BespokeRenderer config={config} spec={spec} loading={isStreaming} onAsk={onAsk} />
             </motion.div>
           )
-        ) : (
+        ) : isStreaming ? (
           <LoadingPanel />
+        ) : (
+          <EmptyAnswer config={config} samples={samples} asked={asked} onAsk={onAsk} />
         )}
         {hasSpec && isStreaming && !showSpec && <StreamingMore />}
         {hasSpec && !isStreaming && !specHasFollowUps && (
@@ -1089,6 +1091,58 @@ function SpecLine({ line, index }: { line: string; index: number }) {
       {type && <span className="text-[var(--lc-foreground)] font-semibold">{type}</span>}
       {post}
     </motion.pre>
+  );
+}
+
+/**
+ * Terminal state when the stream finished but produced no renderable spec —
+ * e.g. an off-domain prompt ("tell me a joke") the model can't answer from
+ * the KB. Without this the skeleton loader would animate forever. Steers the
+ * visitor back to what the persona CAN answer.
+ */
+function EmptyAnswer({
+  config,
+  samples,
+  asked,
+  onAsk,
+}: {
+  config: PersonaConfig;
+  samples: SamplePrompt[];
+  asked: Set<string>;
+  onAsk: (q: string) => void;
+}) {
+  const firstName = config.identity.name.split(/\s+/)[0]!;
+  const picks = samples.filter((s) => !asked.has(s.prompt.trim().toLowerCase())).slice(0, 3);
+  const topics = (config.identity.knowsAbout ?? []).slice(0, 5);
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-4"
+    >
+      <div className="relative pl-5 py-1">
+        <span className="absolute left-0 top-0 bottom-0 w-0.5 rounded-full bg-gradient-to-b from-[var(--lc-accent)]/60 to-[var(--lc-accent)]/0" />
+        <p className="text-[15px] leading-relaxed text-[var(--lc-foreground)]/95">
+          That one's off my map — this page only answers from what {firstName} actually has on
+          record. Point me at the real stuff{topics.length ? ` — ${topics.slice(0, 3).join(", ")}, the patent, what I'm building` : ""}.
+        </p>
+      </div>
+      {picks.length > 0 && (
+        <div className="flex flex-wrap gap-2 pl-5">
+          {picks.map((s) => (
+            <button
+              key={s.prompt}
+              onClick={() => onAsk(s.prompt)}
+              className="group text-[11px] font-mono px-2.5 py-1.5 rounded-md border border-[var(--lc-border)] bg-[var(--lc-card)] text-[var(--lc-muted-foreground)] hover:border-[var(--lc-foreground)]/30 hover:text-[var(--lc-foreground)] transition-colors inline-flex items-center gap-1.5"
+            >
+              <ChevronRight className="h-2.5 w-2.5 text-[var(--lc-accent)]" />
+              {s.prompt}
+            </button>
+          ))}
+        </div>
+      )}
+    </motion.div>
   );
 }
 
