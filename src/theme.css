@@ -19,6 +19,13 @@
   --lc-border: #e5e5e5;
   --lc-input: #e5e5e5;
   --lc-faint: #a3a3a3;
+  /* glow follows the foreground so it reads in BOTH themes —
+     a hardcoded light glow disappears on a light background */
+  --lc-glow: rgba(23, 23, 23, 0.22);
+  /* the ONE chromatic accent — terminal amber, reserved for living
+     elements only: cursor, pulse dots, active states */
+  --lc-accent: #b45309;
+  --lc-accent-glow: rgba(180, 83, 9, 0.4);
 }
 
 .dark {
@@ -30,6 +37,15 @@
   --lc-border: #1e1f23;
   --lc-input: #2a2b30;
   --lc-faint: #52535a;
+  --lc-glow: rgba(232, 232, 232, 0.55);
+  --lc-accent: #fbbf24;
+  --lc-accent-glow: rgba(251, 191, 36, 0.55);
+}
+
+/* Thin, theme-aware scrollbars everywhere. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--lc-foreground) 16%, transparent) transparent;
 }
 
 /* ─── animations ─── */
@@ -55,6 +71,107 @@
   animation: lc-shimmer 2s ease-in-out infinite;
 }
 
+/* ─── atmosphere ───
+ * Layered depth behind the whole shell: two soft monochrome glows that
+ * drift slowly. Pointer-transparent, theme-aware via --lc-foreground.
+ */
+.lc-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(640px 420px at 50% -8%, color-mix(in oklab, var(--lc-foreground) 6%, transparent), transparent 70%),
+    radial-gradient(820px 520px at 85% 112%, color-mix(in oklab, var(--lc-foreground) 4%, transparent), transparent 70%);
+  animation: lc-drift 22s ease-in-out infinite alternate;
+}
+
+@keyframes lc-drift {
+  from { opacity: 0.7; transform: translateY(0); }
+  to   { opacity: 1;   transform: translateY(-12px); }
+}
+
+/* Faint blueprint grid behind the hero, masked to fade out radially. */
+.lc-hero-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--lc-foreground) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--lc-foreground) 5%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 32%, black 0%, transparent 72%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 32%, black 0%, transparent 72%);
+}
+
+/* Film grain — tactile texture over the whole shell. Pointer-transparent. */
+.lc-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Mouse-tracking spotlight on cards. Pair with onMouseMove={trackSpotlight}. */
+.lc-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+.lc-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(
+    200px circle at var(--lc-mx, 50%) var(--lc-my, 50%),
+    color-mix(in oklab, var(--lc-foreground) 8%, transparent),
+    transparent 70%
+  );
+}
+.lc-spotlight:hover::before {
+  opacity: 1;
+}
+
+/* Skills ticker — slow infinite marquee with edge fades. */
+.lc-marquee-mask {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 15%, black 85%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 15%, black 85%, transparent);
+}
+.lc-marquee {
+  display: flex;
+  width: max-content;
+  animation: lc-marquee 36s linear infinite;
+}
+.lc-marquee:hover {
+  animation-play-state: paused;
+}
+@keyframes lc-marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* Pipeline stages light up one after another, in a loop. */
+@keyframes lc-stage-pulse {
+  0%, 100% { opacity: 0.4; }
+  10% { opacity: 1; }
+  26% { opacity: 0.4; }
+}
+.lc-stage {
+  animation: lc-stage-pulse 4.8s ease-in-out infinite;
+}
+
+/* Hide scrollbar on the past-questions rail without killing scroll. */
+.lc-thread-rail {
+  scrollbar-width: none;
+}
+.lc-thread-rail::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes lc-blink {
   50% { opacity: 0; }
 }
@@ -62,7 +179,8 @@
   display: inline-block;
   width: 4px;
   height: 0.7em;
-  background: currentColor;
+  background: var(--lc-accent);
+  box-shadow: 0 0 8px var(--lc-accent-glow);
   margin-left: 4px;
   vertical-align: baseline;
   border-radius: 1px;

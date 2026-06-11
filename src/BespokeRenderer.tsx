@@ -16,12 +16,14 @@ interface BespokeRendererProps {
   config: PersonaConfig;
   spec: Spec | null;
   loading?: boolean;
+  /** Forwarded to LLM-rendered FollowUps chips — clicking one asks the question. */
+  onAsk?: (question: string) => void;
 }
 
 const fallback: ComponentRenderer = ({ element }) => <Fallback type={element.type} />;
 
-export function BespokeRenderer({ config, spec, loading }: BespokeRendererProps): ReactNode {
-  const { registry } = useMemo(() => buildRegistry(config), [config]);
+export function BespokeRenderer({ config, spec, loading, onAsk }: BespokeRendererProps): ReactNode {
+  const { registry } = useMemo(() => buildRegistry(config, { onAsk }), [config, onAsk]);
   if (!spec) return null;
   return (
     <StateProvider initialState={spec.state ?? {}}>

@@ -2,12 +2,14 @@
 
 import { defineRegistry } from "@json-render/react";
 import { shadcnComponents } from "@json-render/shadcn";
+import { motion } from "motion/react";
 import {
   Sparkles,
   Lightbulb,
   AlertTriangle,
   Info,
   ArrowUpRight,
+  ChevronRight,
   Mail,
   Github,
   Linkedin,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import type { PersonaConfig } from "./types";
 import { buildCatalog } from "./catalog";
+import { trackSpotlight } from "./spotlight";
 
 /**
  * Build a typed component registry for a PersonaConfig.
@@ -27,8 +30,56 @@ import { buildCatalog } from "./catalog";
  * components (PersonalNote, Callout, ProofPoints, LeadershipStories,
  * etc.) take props only and render whatever the model emits.
  */
-export function buildRegistry(config: PersonaConfig) {
+/**
+ * Wrap a component renderer so it animates in (rise + de-blur) the moment
+ * its JSONL line lands — this is what makes streamed answers feel like the
+ * page is assembling itself live. Applied to content components only;
+ * layout containers (Stack/Grid/Card) stay unwrapped to avoid double motion.
+ */
+function withReveal<T extends (args: never) => React.ReactNode>(render: T): T {
+  const Wrapped = (args: never) => (
+    <motion.div
+      initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {render(args)}
+    </motion.div>
+  );
+  return Wrapped as T;
+}
+
+/** Word-by-word reveal — makes first-person prose feel spoken, not pasted. */
+function SpokenText({ content, className }: { content: string; className?: string }) {
+  return (
+    <p className={className}>
+      {content.split(/(\s+)/).map((w, i) =>
+        /\S/.test(w) ? (
+          <motion.span
+            key={i}
+            initial={{ opacity: 0, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: Math.min(i * 0.016, 1.1), ease: "easeOut" }}
+            className="inline-block whitespace-pre-wrap"
+          >
+            {w}
+          </motion.span>
+        ) : (
+          w
+        ),
+      )}
+    </p>
+  );
+}
+
+export interface RegistryHelpers {
+  /** Called when an LLM-rendered FollowUps chip is clicked — asks the question. */
+  onAsk?: (question: string) => void;
+}
+
+export function buildRegistry(config: PersonaConfig, helpers: RegistryHelpers = {}) {
   const { identity, projects, career, blog, blogUrlPattern } = config;
+  const onAsk = helpers.onAsk ?? (() => {});
   const blogUrl = (slug: string, override?: string) =>
     override ??
     (blogUrlPattern
@@ -74,7 +125,7 @@ export function buildRegistry(config: PersonaConfig) {
         </a>
       ),
 
-      Callout: ({ props }) => {
+      Callout: withReveal(({ props }) => {
         const variant = props.type ?? "info";
         const config = {
           info: { Icon: Info, accent: "border-l-blue-500/60 bg-blue-500/[0.04]" },
@@ -97,17 +148,20 @@ export function buildRegistry(config: PersonaConfig) {
             </div>
           </div>
         );
-      },
+      }),
 
       PersonalNote: ({ props }) => (
         <div className="relative pl-5 py-1">
           <span className="absolute left-0 top-0 bottom-0 w-0.5 rounded-full bg-gradient-to-b from-[var(--lc-foreground)]/60 to-[var(--lc-foreground)]/0" />
-          <p className="text-[15px] leading-relaxed text-[var(--lc-foreground)]/95">{props.content}</p>
+          <SpokenText
+            content={String(props.content ?? "")}
+            className="text-[15px] leading-relaxed text-[var(--lc-foreground)]/95"
+          />
         </div>
       ),
 
       // ── identity ─────────────────────────────────────────────────
-      ProfileBlock: () => (
+      ProfileBlock: withReveal(() => (
         <div className="rounded-xl border border-[var(--lc-border)] bg-[var(--lc-card)] p-6 space-y-5">
           <div className="flex items-start justify-between gap-6">
             <div className="space-y-1.5">
@@ -124,7 +178,7 @@ export function buildRegistry(config: PersonaConfig) {
                 </p>
               )}
             </div>
-            <div className="h-16 w-16 rounded-lg bg-gradient-to-br from-[var(--lc-muted)] to-[var(--lc-background)] border border-[var(--lc-border)] flex items-center justify-center font-mono text-2xl font-semibold shrink-0">
+            <div className="h-16 w-16 rounded-lg bg-gradient-to-br from-[var(--lc-muted)] to-[var(--lc-background)] border border-[var(--lc-border)] ring-1 ring-[var(--lc-accent)]/25 shadow-[0_0_18px_-6px_var(--lc-accent-glow)] flex items-center justify-center font-mono text-2xl font-semibold shrink-0">
               {initialsOf(identity.name)}
             </div>
           </div>
@@ -136,10 +190,10 @@ export function buildRegistry(config: PersonaConfig) {
             {identity.email && <ProfileLink href={`mailto:${identity.email}`} icon={Mail} label="Email" />}
           </div>
         </div>
-      ),
+      )),
 
       // ── career ───────────────────────────────────────────────────
-      CareerTimeline: ({ props }) => {
+      CareerTimeline: withReveal(({ props }) => {
         const focus = props.focus ?? null;
         const highlightTech = new Set((props.highlightTech ?? []).map((t) => t.toLowerCase()));
         const isHighlightedStep = (step: typeof career[number]) =>
@@ -236,9 +290,9 @@ export function buildRegistry(config: PersonaConfig) {
             )}
           </div>
         );
-      },
+      }),
 
-      Timeline: ({ props }) => (
+      Timeline: withReveal(({ props }) => (
         <div className="relative pl-7">
           <div className="absolute left-[5.5px] top-3 bottom-3 w-px bg-[var(--lc-border)]" />
           <div className="flex flex-col gap-5">
@@ -260,10 +314,10 @@ export function buildRegistry(config: PersonaConfig) {
             ))}
           </div>
         </div>
-      ),
+      )),
 
       // ── projects ─────────────────────────────────────────────────
-      ProjectGrid: ({ props }) => {
+      ProjectGrid: withReveal(({ props }) => {
         const list = props.cluster ? projects.filter((p) => p.cluster === props.cluster) : projects;
         return (
           <div className="space-y-3">
@@ -282,7 +336,8 @@ export function buildRegistry(config: PersonaConfig) {
                   href={p.github ?? "#"}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group rounded-lg border border-[var(--lc-border)] bg-[var(--lc-card)] p-4 hover:border-[var(--lc-muted-foreground)]/30 transition-colors flex flex-col gap-2"
+                  onMouseMove={trackSpotlight}
+                  className="lc-spotlight group rounded-lg border border-[var(--lc-border)] bg-[var(--lc-card)] p-4 hover:border-[var(--lc-muted-foreground)]/30 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-16px_color-mix(in_oklab,var(--lc-foreground)_35%,transparent)] transition-[border-color,box-shadow,transform] duration-300 flex flex-col gap-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-sm font-semibold font-mono">{p.title}</h4>
@@ -313,9 +368,9 @@ export function buildRegistry(config: PersonaConfig) {
             )}
           </div>
         );
-      },
+      }),
 
-      ProjectDeepDive: ({ props }) => {
+      ProjectDeepDive: withReveal(({ props }) => {
         const p = projects.find((pr) => pr.id === props.id);
         if (!p) return <p className="text-sm text-[var(--lc-muted-foreground)]">Project not found: {props.id}</p>;
         return (
@@ -370,9 +425,9 @@ export function buildRegistry(config: PersonaConfig) {
             </div>
           </div>
         );
-      },
+      }),
 
-      TechStack: ({ props }) => {
+      TechStack: withReveal(({ props }) => {
         const counts: Record<string, number> = {};
         projects.forEach((p) => p.tech.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
         const sorted = Object.keys(counts).sort((a, b) => counts[b]! - counts[a]!);
@@ -397,10 +452,10 @@ export function buildRegistry(config: PersonaConfig) {
             </div>
           </div>
         );
-      },
+      }),
 
       // ── writing ──────────────────────────────────────────────────
-      BlogList: ({ props }) => {
+      BlogList: withReveal(({ props }) => {
         const limit = props.limit ?? (blog?.length ?? 0);
         const tagFilter = props.tag;
         const list = (blog ?? [])
@@ -433,9 +488,9 @@ export function buildRegistry(config: PersonaConfig) {
             ))}
           </div>
         );
-      },
+      }),
 
-      BlogPostCard: ({ props }) => {
+      BlogPostCard: withReveal(({ props }) => {
         const p = (blog ?? []).find((b) => b.slug === props.slug);
         if (!p) return <p className="text-sm text-[var(--lc-muted-foreground)]">Post not found: {props.slug}</p>;
         return (
@@ -443,7 +498,8 @@ export function buildRegistry(config: PersonaConfig) {
             href={blogUrl(p.slug, p.url)}
             target="_blank"
             rel="noopener noreferrer"
-            className="group block rounded-xl border border-[var(--lc-border)] bg-[var(--lc-card)] p-5 hover:border-[var(--lc-muted-foreground)]/30 transition-colors"
+            onMouseMove={trackSpotlight}
+            className="lc-spotlight group block rounded-xl border border-[var(--lc-border)] bg-[var(--lc-card)] p-5 hover:border-[var(--lc-muted-foreground)]/30 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_-16px_color-mix(in_oklab,var(--lc-foreground)_35%,transparent)] transition-[border-color,box-shadow,transform] duration-300"
           >
             <div className="flex items-baseline justify-between gap-4 mb-2">
               <span className="text-[10px] font-mono text-[var(--lc-muted-foreground)] uppercase tracking-wider">
@@ -462,10 +518,10 @@ export function buildRegistry(config: PersonaConfig) {
             </div>
           </a>
         );
-      },
+      }),
 
       // ── voice ────────────────────────────────────────────────────
-      PrincipleList: ({ props }) => (
+      PrincipleList: withReveal(({ props }) => (
         <div className="space-y-0">
           {props.title && (
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--lc-muted-foreground)] border-b border-[var(--lc-border)] pb-2 mb-3">
@@ -484,10 +540,10 @@ export function buildRegistry(config: PersonaConfig) {
             </div>
           ))}
         </div>
-      ),
+      )),
 
       // ── proof ────────────────────────────────────────────────────
-      ProofPoints: ({ props }) => (
+      ProofPoints: withReveal(({ props }) => (
         <div className="rounded-xl border border-[var(--lc-border)] bg-[var(--lc-card)] overflow-hidden">
           {props.title && (
             <div className="px-5 py-3 border-b border-[var(--lc-border)] bg-[var(--lc-muted)]/30">
@@ -498,7 +554,7 @@ export function buildRegistry(config: PersonaConfig) {
             {props.points.map((p, i) => (
               <div key={i} className="px-5 py-4 grid grid-cols-[5rem_1fr] gap-4 items-start">
                 <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--lc-foreground)]/80 mt-1 inline-flex items-center gap-1">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--lc-foreground)] drop-shadow-[0_0_4px_rgba(232,232,232,0.6)]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--lc-accent)] drop-shadow-[0_0_5px_var(--lc-accent-glow)]" />
                   {p.tag}
                 </span>
                 <div className="space-y-1">
@@ -509,16 +565,16 @@ export function buildRegistry(config: PersonaConfig) {
             ))}
           </div>
         </div>
-      ),
+      )),
 
-      LeadershipStories: ({ props }) => (
+      LeadershipStories: withReveal(({ props }) => (
         <div className="space-y-4">
           {(props.title || props.roleFit) && (
             <div className="space-y-1.5 pb-3 border-b border-[var(--lc-border)]">
               {props.title && <h3 className="text-base font-semibold">{props.title}</h3>}
               {props.roleFit && (
                 <p className="text-[12px] font-mono uppercase tracking-[0.16em] text-[var(--lc-foreground)]/80 inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--lc-foreground)] drop-shadow-[0_0_4px_rgba(232,232,232,0.6)]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--lc-accent)] drop-shadow-[0_0_5px_var(--lc-accent-glow)]" />
                   {props.roleFit}
                 </p>
               )}
@@ -532,7 +588,7 @@ export function buildRegistry(config: PersonaConfig) {
               >
                 <div className="px-4 py-3 border-b border-[var(--lc-border)] bg-[var(--lc-muted)]/30 flex items-baseline justify-between gap-3 flex-wrap">
                   <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--lc-foreground)]/80 inline-flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--lc-foreground)] drop-shadow-[0_0_4px_rgba(232,232,232,0.6)]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--lc-accent)] drop-shadow-[0_0_5px_var(--lc-accent-glow)]" />
                     {s.principle}
                   </span>
                   {s.proofTag && (
@@ -554,10 +610,10 @@ export function buildRegistry(config: PersonaConfig) {
             ))}
           </div>
         </div>
-      ),
+      )),
 
       // ── contact ──────────────────────────────────────────────────
-      ContactCTA: ({ props }) => (
+      ContactCTA: withReveal(({ props }) => (
         <div className="rounded-xl border border-[var(--lc-border)] bg-[var(--lc-card)] p-6 space-y-4">
           <div className="flex items-start gap-3">
             <Sparkles className="h-5 w-5 text-[var(--lc-foreground)] mt-0.5 shrink-0" />
@@ -591,7 +647,28 @@ export function buildRegistry(config: PersonaConfig) {
             )}
           </div>
         </div>
-      ),
+      )),
+
+      // ── conversation ─────────────────────────────────────────────
+      FollowUps: withReveal(({ props }) => (
+        <div className="pt-3 mt-2 border-t border-[var(--lc-border)] space-y-2.5">
+          <div className="text-[10px] uppercase tracking-[0.18em] text-[var(--lc-faint)]">
+            you might ask next
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(props.questions ?? []).map((q) => (
+              <button
+                key={q}
+                onClick={() => onAsk(q)}
+                className="group text-[11px] font-mono px-2.5 py-1.5 rounded-md border border-[var(--lc-border)] bg-[var(--lc-card)] text-[var(--lc-muted-foreground)] hover:border-[var(--lc-foreground)]/30 hover:text-[var(--lc-foreground)] transition-colors inline-flex items-center gap-1.5"
+              >
+                <ChevronRight className="h-2.5 w-2.5 text-[var(--lc-foreground)]/60 group-hover:text-[var(--lc-foreground)] transition-colors" />
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+      )),
     },
   });
 }
