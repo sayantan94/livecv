@@ -199,6 +199,14 @@ export function buildCatalog(config: PersonaConfig) {
         description: "Contact card with email + LinkedIn. Use for 'hire', 'contact', 'work together'.",
         example: { message: null },
       },
+
+      // ── conversation ────────────────────────────────────────────
+      FollowUps: {
+        props: z.object({ questions: z.array(z.string().max(80)).min(2).max(3) }),
+        description:
+          "2-3 SHORT follow-up questions the visitor would naturally ask next, written in the VISITOR's voice (questions TO the persona). ALWAYS the LAST component of every answer. Each must be answerable from the KB and open NEW territory not covered by the current answer.",
+        example: { questions: [] },
+      },
     },
     actions: {},
   });

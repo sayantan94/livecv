@@ -78,6 +78,8 @@ export interface Identity {
   role: string;
   focus?: string;
   location?: string;
+  /** IANA timezone (e.g. "America/Los_Angeles") — enables the live local clock in the header. */
+  timezone?: string;
   employer?: string;
   yearsExperience?: number;
   bio: string;
