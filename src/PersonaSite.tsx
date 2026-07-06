@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo, memo } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
@@ -114,6 +114,11 @@ function useRotatingPhrase(phrases: string[], active: boolean, interval = 2200):
 export function PersonaSite({ config, apiPath = "/api/generate", header, renderHero }: PersonaSiteProps) {
   const [mounted, setMounted] = useState(false);
   const [input, setInput] = useState("");
+  // Mirror the draft in a ref so handleSubmit can stay referentially stable
+  // across keystrokes — otherwise every character re-creates the callback and
+  // re-renders the answer <Scene>, which flickers.
+  const inputRef = useRef(input);
+  inputRef.current = input;
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const demoRunning = useRef(false);
@@ -144,13 +149,13 @@ export function PersonaSite({ config, apiPath = "/api/generate", header, renderH
 
   const handleSubmit = useCallback(
     async (text?: string) => {
-      const msg = (text ?? input).trim();
+      const msg = (text ?? inputRef.current).trim();
       if (!msg || isStreaming) return;
       setInput("");
       setActiveUserId(null);
       await sendMessage({ text: msg });
     },
-    [input, isStreaming, sendMessage],
+    [isStreaming, sendMessage],
   );
 
   // ?q= deep link — a shared answer replays itself on load.
@@ -203,7 +208,13 @@ export function PersonaSite({ config, apiPath = "/api/generate", header, renderH
 
   const samples: SamplePrompt[] = config.samples ?? DEFAULT_SAMPLES;
   const firstName = config.identity.name.split(/\s+/)[0]!;
-  const askedSet = new Set(userMessages.map((m) => textOf(m).trim().toLowerCase()));
+  // Stable across keystrokes (only changes when the message list does) so the
+  // memoized <Scene> is not forced to re-render while you type.
+  const askedSet = useMemo(
+    () => new Set(userMessages.map((m) => textOf(m).trim().toLowerCase())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [messages],
+  );
 
   if (!mounted) {
     return (
@@ -875,7 +886,7 @@ function Composer({
   );
 }
 
-function Scene({
+const Scene = memo(function Scene({
   config,
   message,
   isStreaming,
@@ -1032,7 +1043,7 @@ function Scene({
       </div>
     </motion.div>
   );
-}
+});
 
 /** Raw-spec view: the JSONL the model actually emitted, line by line. */
 function SpecView({ spec }: { spec: Spec }) {
